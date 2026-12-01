@@ -1,4 +1,11 @@
 [
+    {
+    "date": "2026-12-1",
+    "tag": "Release",
+    "title": "Caddy Got Caught Lackin': 5 Zero-Days and a Sysadmin's Worst Nightmare",
+    "body": "We're back on our bullshit, breaking shit and making sysadmins question their career choices. Lmao. This time, we went dumpster diving through Caddy's web server source code, looking for vulnerabilities like crackheads looking for loose change. We found some interesting shit and hacked that mf like it owed us money. Another day, another reason for a sysadmin to update their resume. 😂",
+    "url": "https://gotr00t0day.github.io/Blog/caddy.html"
+  },
   {
     "date": "2026-10-9",
     "tag": "Release",
