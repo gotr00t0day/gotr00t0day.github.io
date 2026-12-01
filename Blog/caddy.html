@@ -69,6 +69,15 @@ err := md.Convert([]byte(input), buf)
 <blockquote>
 <p>python3 caddy-poc.py --vuln xss --target https://target.com --path "/?body=“</p>
 </blockquote>
+
+<h4>Remediation</h4>
+<p>Never pass untrusted user input directly to <code>{{markdown}}</code>. The root cause is two decisions compounding each other: Goldmark is configured with <code>html.WithUnsafe()</code> and the return type is <code>template.HTML</code>, which tells Go's template engine to skip escaping entirely.</p>
+<p>The correct fix requires both changes:</p>
+<ul>
+<li>Remove <code>html.WithUnsafe()</code> from the Goldmark renderer — this strips raw HTML from markdown input before rendering</li>
+<li>Return <code>string</code> instead of <code>template.HTML</code> so Go's template engine escapes any remaining HTML on output</li>
+</ul>
+<p>As an operator mitigation: never enable <code>templates</code> on any route that reflects user-controlled input. Static, trusted content only.</p>
 </section><section class="finding"><h3 id="finding-2">Finding #2 - Path Traversal via path_regexp Rewrite</h3>
 <p>Caddy lets you rewrite URLs with regex before routing them. Great for clean URLs. Also great for walking right past the access controls your admin spent an afternoon configuring. The rewrite runs before the path matcher evaluates and if you double encode a dot, the matcher never sees what you actually asked for.</p>
 <p>F2 needs two things:</p>
@@ -139,6 +148,14 @@ python3 caddy-poc.py --vuln path-traversal --target https://target.com --path /a
 <blockquote>
 <p>Note: /admin/secret is a placeholder used to illustrate the bypass. The actual path you target depends on what the application exposes behind the guarded prefix. During recon, use --recon to discover real guarded paths, or supply a known one with --path. The vulnerability is in the routing logic — not the path name.</p>
 </blockquote>
+
+<h4>Remediation</h4>
+<p>The root cause is that path guards evaluate <code>r.URL.Path</code> after the rewrite has already set it to a decoded, dirty value. Two approaches fix this:</p>
+<ul>
+<li><strong>Preferred:</strong> Place access control logic upstream of any rewrite rule — guards must run before the rewrite touches the path, not after</li>
+<li><strong>Alternative:</strong> Add an explicit matcher that rejects percent-encoded dot sequences before the rewrite: <code>not path_regexp /%2[Ee]/</code></li>
+</ul>
+<p>Avoid combining <code>path_regexp</code> rewrites with path-scoped <code>respond 403</code> blocks on the same prefix. The rewrite always wins the ordering race.</p>
 </section><section class="finding"><h3 id="finding-3">Finding #3 - Nil Pointer Crash in On-Demand TLS</h3>
 <p>On demand TLS is Caddy's party trick, it issues certificates for domains automatically, on first request, no config needed. The catch: if you provision it without a permission endpoint, the decision function holds a nil pointer. First TLS handshake to an uncached domain and the whole process goes down. No crash dump, no warning. Just gone.</p>
 <p>It needs one thing:</p>
@@ -202,6 +219,16 @@ python3 caddy-poc.py --vuln path-traversal --target https://target.com --path /a
 <blockquote>
 <p>Note: Finding #3 cannot be confirmed passively. The PoC explains the crash path and what config to look for. If the process drops after your first TLS connection to an uncached domain, it's confirmed. If you get a 502 from an upstream load balancer that won't retry, that's your signal.</p>
 </blockquote>
+
+<h4>Remediation</h4>
+<p>Always configure a <code>permission</code> endpoint when enabling on-demand TLS. Without it, the decision function captures a nil pointer at provision time and crashes on first use.</p>
+<pre tabindex="0"><code>"on_demand": {
+  "permission": {
+    "endpoint": "https://your-auth-server/check-domain",
+    "deny_if_not_200": true
+  }
+}</code></pre>
+<p>If a permission endpoint is not feasible, disable on-demand TLS entirely and pre-configure domains explicitly. The convenience is not worth the crash surface.</p>
 </section><section class="finding"><h3 id="finding-4">Finding #4 - IP Spoofing Bypasses client_ip Guard</h3>
 <p>client<em>ip is Caddy's way of saying "only my internal network gets in." X-Forwarded-For is an attacker's way of saying "I am your internal network." If your IP is in trusted</em>proxies, Caddy reads the header and believes every word.</p>
 <p>It needs two things:</p>
@@ -268,6 +295,16 @@ respond 403
 <blockquote>
 <p>Note: This only works if your connecting IP is already in trusted_proxies. In practice that means you're connecting from behind a load balancer or CDN the target trusts, or the target has misconfigured trusted_proxies to include broad ranges. The recon mode probes for paths that change response based on the XFF header.</p>
 </blockquote>
+
+<h4>Remediation</h4>
+<p>Add <code>trusted_proxies_strict</code> to the server block. Without it, Caddy uses the leftmost XFF value — fully attacker controlled. With it, Caddy walks the XFF chain right-to-left and uses the rightmost non-trusted IP, making prepended spoofs ineffective.</p>
+<pre tabindex="0"><code>{
+  servers {
+    trusted_proxies static 10.0.0.0/8 192.168.0.0/16
+    trusted_proxies_strict
+  }
+}</code></pre>
+<p>Also scope <code>trusted_proxies</code> to the smallest possible range. A broad <code>0.0.0.0/0</code> means every request is treated as proxied and XFF is always read — that's not a proxy config, that's an open door.</p>
 </section><section class="finding"><h3 id="finding-5">Finding #5 - Env Var Exfil via Proxied Templates</h3>
 <p>Caddy proxies requests to your backend and, if templates are enabled, processes the response before sending it to the client. Your backend returns {env "DATABASE<em>URL"</em>} — maybe as an error message, maybe injected through an upload, maybe through a misconfigured debug endpoint. Caddy helpfully substitutes the real value. Every visitor gets a copy.</p>
 <p>F5 needs two things:</p>
@@ -320,6 +357,15 @@ ctx.NewTemplate(<span class="syntax-all syntax-string">""</span>).Funcs(template
 <blockquote>
 <p>Note: F5 cannot be confirmed passively — it requires an injection point on the backend. The PoC identifies routes where templates appears active and lists candidate endpoints. What you inject and where depends on what the backend exposes. If you have RCE on the upstream, this is a one-liner to drain every secret in the process environment.</p>
 </blockquote>
+
+<h4>Remediation</h4>
+<p>Never enable <code>templates</code> on a route that also uses <code>reverse_proxy</code> unless you have complete control over every byte the backend returns. The template engine cannot distinguish between your content and injected content — it processes everything.</p>
+<ul>
+<li><strong>Preferred:</strong> Use separate server blocks — one for templated static content, one for proxied routes. Never combine the two on the same route</li>
+<li><strong>Env var allowlist:</strong> The upstream fix is restricting <code>{{env}}</code> to an explicit allowlist. Until that lands, treat <code>templates</code> + <code>reverse_proxy</code> on the same route as a critical misconfiguration</li>
+<li><strong>Sprig <code>expandenv</code>:</strong> Same issue — <code>{{expandenv "$VAR"}}</code> expands any env var by name via the bundled Sprig library. The same mitigation applies</li>
+</ul>
+<p>The chain extends further: <code>{{httpInclude "/internal/"}}</code> in a template makes a virtual request from <code>127.0.0.1</code>, bypassing any <code>client_ip</code> guard. Backend injection + templates enabled = access to every IP-restricted route on the same instance, no XFF spoofing required.</p>
 </section><section class="finding conclusion" aria-labelledby="conclusion"><h3 id="conclusion">Conclusion</h3>
 <p>Caddy is a well-written server. The code is clean, the architecture is solid, and the team clearly thought about security. That's what makes this interesting — these aren't memory corruption bugs or decade-old C code. These are logic flaws in a modern Go codebase written by people who knew what they were doing.</p>
 <p><strong>And yet.</strong></p>
