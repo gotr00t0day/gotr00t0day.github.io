@@ -102,6 +102,40 @@
 
 
     <div class="cve-grid">
+        <!-- CaddyPoC -->
+        <div class="cve-card">
+            <div class="impact-badge">HIGH</div>
+            <div class="cve-header">
+                <div class="cve-id">CaddyPoC</div>
+                <div class="severity-badge high">Multi-Vuln</div>
+            </div>
+            <div class="cve-title">Caddy's Dirty Secrets — XSS, Path Traversal & Env Var Exfil</div>
+            <div class="cve-description">
+                Five vulnerabilities in Caddy web server (v2.11.7) targeting common real-world configurations: XSS via <code>{{markdown}}</code> template injection, path traversal bypassing access controls via double-encoded sequences, nil pointer crash in on-demand TLS, XFF spoofing to bypass <code>client_ip</code> matchers, and environment variable exfiltration through proxied templates. No CVE assigned.
+            </div>
+            <div class="cve-meta">
+                <div class="meta-item">
+                    <div class="meta-label">Year</div>
+                    <div class="meta-value">2026</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Type</div>
+                    <div class="meta-value">Multi-Vuln</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Impact</div>
+                    <div class="meta-value">High</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Findings</div>
+                    <div class="meta-value">5 PoCs</div>
+                </div>
+            </div>
+            <div class="cve-links">
+                <a href="https://github.com/gotr00t0day/CaddyPoC" target="_blank" class="cve-link">🔗 PoC Repository</a>
+            </div>
+        </div>
+
         <!-- CVE-2026-123158 (SSHole) -->
         <div class="cve-card">
             <div class="impact-badge">CRITICAL</div>
@@ -593,7 +627,7 @@
 
         // Simulate loading effect
         setTimeout(() => {
-            document.querySelector('.terminal-prompt').textContent = 'gotr00t@arsenal:~$ Vulnerability database loaded. 18 critical discoveries indexed.';
+            document.querySelector('.terminal-prompt').textContent = 'gotr00t@arsenal:~$ Vulnerability database loaded. 19 critical discoveries indexed.';
         }, 2000);
     </script>
 </body>
