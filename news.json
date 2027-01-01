@@ -1,4 +1,11 @@
 [
+  {
+    "date": "2027-1-1",
+    "tag": "Release",
+    "title": "VIZIO PWNED: Ghost in the Living Room",
+    "body": "They call it a Smart TV, but after spending some time poking around its internals and discovering a 0day, I'm starting to question the 'smart' part. 😂",
+    "url": "https://gotr00t0day.github.io/Blog/vizio.html"
+  },
     {
     "date": "2026-12-1",
     "tag": "Release",
